@@ -2485,115 +2485,73 @@ module.directive("plus", function () {
   };
 });
 
+/**
+ * Bouton « ? » de la barre de navigation : ouvre le volet d'aide commun de l'ENT, servi par le
+ * dashboard (`/dashboard/help-panel/loader.js`, paquet `@open-ent/context-help`). L'aide vient de la
+ * documentation : celle de l'application affichée, une recherche et l'assistant.
+ */
+var helpPanelLoading: Promise<any> = null;
+function loadHelpPanel(): Promise<any> {
+  var w = window as any;
+  if (w.OpenEntHelp) return Promise.resolve(w.OpenEntHelp);
+  if (!helpPanelLoading) {
+    helpPanelLoading = new Promise(function (resolve, reject) {
+      window.addEventListener("openent-help-ready", function () { resolve(w.OpenEntHelp); }, { once: true } as any);
+      var script = document.createElement("script");
+      script.type = "module";
+      script.src = "/dashboard/help-panel/loader.js";
+      script.onerror = function () { helpPanelLoading = null; reject(new Error("help panel unavailable")); };
+      document.head.appendChild(script);
+    });
+  }
+  return helpPanelLoading;
+}
+
+/** Code de l'application décrite par l'aide (mêmes règles que le bouton des applications React). */
+function helpAppCode(): string {
+  var pathname = window.location.pathname;
+  if (pathname === "/adapter") {
+    var match = /[?&]eliot=([^&]+)/.exec(window.location.search);
+    return match ? decodeURIComponent(match[1]) : undefined;
+  }
+  if (pathname.indexOf("/directory/class-admin") !== -1) return "directory";
+  if (
+    pathname.indexOf("/userbook/mon-compte") !== -1 ||
+    pathname.indexOf("/timeline/preferencesView") !== -1 ||
+    pathname.indexOf("/timeline/historyView") !== -1
+  ) {
+    return "userbook";
+  }
+  return appPrefix && appPrefix !== "." ? appPrefix : undefined;
+}
+
+var HELP_PROFILES = { ELEVE: "eleve", PERSRELELEVE: "parent", ENSEIGNANT: "enseignant", PERSEDUCNAT: "personnel", SUPERADMIN: "admin" };
+
 module.directive("help", function () {
-  var helpText;
   return {
     restrict: "E",
     scope: {},
-    template:
-      '<i class="navbar-help ic-help"></i>' +
-      '<lightbox show="display.read" on-close="display.read = false"><div></div></lightbox>',
-    link: async function (scope, element) {
-      let helpPath = await skin.getHelpPath();
-      scope.display = {};
-      scope.helpPath = helpPath + "/application/" + appPrefix + "/";
-      if (appPrefix === "." && window.location.pathname !== "/adapter") {
-        scope.helpPath = helpPath + "/application/portal/";
-      } else if (window.location.pathname === "/adapter") {
-        scope.helpPath =
-          helpPath +
-          "/application/" +
-          window.location.search.split("eliot=")[1].split("&")[0] +
-          "/";
-      } else if (window.location.pathname.includes("/directory/class-admin")) {
-        scope.helpPath = helpPath + "/application/parametrage-de-la-classe/";
-      } else if (
-        window.location.pathname.includes("/userbook/mon-compte") ||
-        window.location.pathname.includes("/timeline/preferencesView") ||
-        window.location.pathname.includes("/timeline/historyView")
-      ) {
-        scope.helpPath = helpPath + "/application/userbook/";
-      }
-
-      var helpContent, burgerMenuElement, burgerButtonElement;
-
-      var setHtml = function (content) {
-        helpContent = $("<div>" + content + "</div>");
-        // Swap ToC and introduction paragraphs
-        helpContent.find("> p").prev().insertAfter(helpContent.find("> p"));
-        helpContent.find("img").each(function (index, item) {
-          $(item).attr("src", scope.helpPath + "../.." + $(item).attr("src"));
-        });
-        element
-          .find("div.content > div[ng-transclude]")
-          .html(helpContent.html());
-        element.find("li a").on("click", function (e) {
-          element.find(".section").slideUp();
-          $("div#" + $(e.target).attr("href").split("#")[1]).slideDown();
-        });
-        element.find("div.paragraph a").on("click", function (e) {
-          window.open($(e.target).closest("a").attr("href"), "_newtab");
-        });
-        element.find("li a").first().click();
-
-        // Activate hamburger menu on responsive
-        element
-          .find("#TOC")
-          .wrap('<div id="burger-menu" class="burger-menu"></div>');
-        burgerMenuElement = element.find("#burger-menu");
-        burgerMenuElement.prepend(
-          '<button id="burger-button" class="burger-button"><i class="burger-icon"></i></button>'
-        );
-        burgerButtonElement = element.find("#burger-button");
-        burgerButtonElement.click(function (e) {
-          burgerMenuElement.toggleClass("active");
-        });
-        element.find("#TOC > ul li a").on("click", function (e) {
-          burgerMenuElement.removeClass("active");
-        });
-
-        let bodyClick = function (event) {
-          if (
-            element.find("#TOC > ul").find(event.target).length == 0 &&
-            burgerMenuElement.find(event.target).length == 0
-          ) {
-            burgerMenuElement.removeClass("active");
-          }
-        };
-        $("body").on("click", bodyClick);
-        scope.$on("$destroy", function () {
-          $("body").off("click", bodyClick);
-        });
-        // end of hamburger
-
-        scope.display.read = true;
-        scope.$apply("display");
-      };
-
-      element.children("i.navbar-help").on("click", function () {
-        if (helpText) {
-          setHtml(helpText);
-        } else {
-          http()
-            .get(scope.helpPath)
-            .done(function (content) {
-              helpText = content;
-              setHtml(helpText);
-            })
-            .e404(function () {
-              helpText =
-                "<h2>" +
-                lang.translate("help.notfound.title") +
-                "</h2><p>" +
-                lang.translate("help.notfound.text") +
-                "</p>";
-              setHtml(helpText);
+    template: '<i class="navbar-help ic-help"></i>',
+    link: function (scope, element) {
+      element.children("i.navbar-help").on("click", function (event) {
+        event.preventDefault();
+        loadHelpPanel()
+          .then(function (help) {
+            help.open({
+              app: helpAppCode(),
+              degree: skin.is1D ? "1d" : "2d",
+              profile: model.me && HELP_PROFILES[model.me.type],
+              assistantUrl: "/dashboard/ai-chat",
             });
-        }
+          })
+          .catch(function () {
+            notify.error(lang.translate("help.notfound.text"));
+          });
       });
     },
   };
 });
+
 
 module.directive("stickToTop", function () {
   return {
