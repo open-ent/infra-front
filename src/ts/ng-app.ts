@@ -2527,6 +2527,50 @@ function helpAppCode(): string {
 
 var HELP_PROFILES = { ELEVE: "eleve", PERSRELELEVE: "parent", ENSEIGNANT: "enseignant", PERSEDUCNAT: "personnel", SUPERADMIN: "admin" };
 
+function helpOptions() {
+  return {
+    app: helpAppCode(),
+    degree: skin.is1D ? "1d" : "2d",
+    profile: model.me && HELP_PROFILES[model.me.type],
+    assistantUrl: "/dashboard/ai-chat",
+  };
+}
+
+/**
+ * F1 ouvre ou ferme le volet d'aide sur toutes les pages AngularJS, au lieu de la page d'aide du
+ * navigateur (même contrat que `installHelpShortcut` de `@open-ent/context-help` : capture pour
+ * bloquer le navigateur, propagation pour ouvrir, installé une fois sous
+ * `window.__openentHelpShortcut`). Le volet n'est téléchargé qu'au premier appui.
+ */
+var HELP_SHORTCUT_KEY = "__openentHelpShortcut";
+function isHelpShortcut(event: KeyboardEvent): boolean {
+  return event.key === "F1" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !(event as any).isComposing;
+}
+function toggleHelpPanel() {
+  try {
+    var parentShortcut = window.parent !== window && (window.parent as any)[HELP_SHORTCUT_KEY];
+    if (parentShortcut) return parentShortcut.toggle();
+  } catch (e) {
+    // Page parente d'une autre origine : l'aide s'ouvre dans ce cadre.
+  }
+  var panel: any = document.querySelector("openent-help-panel[data-global]");
+  if (panel && panel.isOpen) return panel.close();
+  loadHelpPanel()
+    .then(function (help) { help.open(helpOptions()); })
+    .catch(function () { notify.error(lang.translate("help.notfound.text")); });
+}
+if (typeof window !== "undefined" && !(window as any)[HELP_SHORTCUT_KEY]) {
+  (window as any)[HELP_SHORTCUT_KEY] = { toggle: toggleHelpPanel };
+  window.addEventListener("keydown", function (event) {
+    if (isHelpShortcut(event)) event.preventDefault();
+  }, true);
+  window.addEventListener("keydown", function (event) {
+    if (!isHelpShortcut(event) || (event as any).__openentHelpHandled) return;
+    (event as any).__openentHelpHandled = true;
+    if (!event.repeat) toggleHelpPanel();
+  });
+}
+
 module.directive("help", function () {
   return {
     restrict: "E",
@@ -2537,12 +2581,7 @@ module.directive("help", function () {
         event.preventDefault();
         loadHelpPanel()
           .then(function (help) {
-            help.open({
-              app: helpAppCode(),
-              degree: skin.is1D ? "1d" : "2d",
-              profile: model.me && HELP_PROFILES[model.me.type],
-              assistantUrl: "/dashboard/ai-chat",
-            });
+            help.open(helpOptions());
           })
           .catch(function () {
             notify.error(lang.translate("help.notfound.text"));
