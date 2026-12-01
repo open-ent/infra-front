@@ -198,7 +198,9 @@ export var Behaviours = (function(){
                 });
 				Behaviours.applicationsBehaviours[serviceName] = {failed: true};
             };
-            document.body.appendChild(script);
+            // `document.body` peut ne pas exister encore (script appelé pendant l'analyse de <head>, ex. écran Présences
+            // d'un super-administrateur) : on se rabat sur <head> puis sur l'élément racine.
+            (document.body || document.head || document.documentElement).appendChild(script);
 
 			return actions;
 		},
