@@ -660,6 +660,20 @@ export async function bootstrap(func) {
 		const res = await request({url:'/auth/oauth2/userinfo', method: 'get'})
 		const data = res;
 		await skin.loadConnected();
+		// Super-administrateur : aucun établissement n'est rattaché à son compte, or les modules Angular supposent
+		// `model.me.structures[0]` (ex. l'emploi du temps lit `structure.id`). On lui propose donc tous les
+		// établissements de la plateforme, comme les écrans React. Ex. : tom.mate voit « Collège Mendès France (0290123A) ».
+		const me: any = data;
+		if (me && me.functions && me.functions.SUPER_ADMIN && (!me.structures || me.structures.length === 0)) {
+			try {
+				const all: any = await request({url: '/directory/structure/admin/list', method: 'get'});
+				me.structures = all.map(s => s.id);
+				me.structureNames = all.map(s => s.name);
+				me.uai = all.map(s => s.UAI);
+			} catch (e) {
+				// liste indisponible : le compte reste sans établissement, comme avant
+			}
+		}
 		model.me = data;
 		model.me.preferences = {
 			save: function(pref, data){
