@@ -45,7 +45,7 @@ export var template = {
 	},
 	removeDelegate() { template.setDelegate(null); },
 	getCompletePath(view:string, isPortal?:boolean):string {
-		const split = $('#context').attr('src').split('-');
+		const split = ($('#context').attr('src') || '').split('-');
 		const hash = split[split.length - 1].split('.')[0];
 		var path = this.viewPath + view + '.html?hash=' + hash+"&version="+getVersion();
 		//fix entcore path
@@ -119,7 +119,7 @@ export var template = {
 		}
 	},
 	contains: function(name, view){
-		const split = $('#context').attr('src').split('-');
+		const split = ($('#context').attr('src') || '').split('-');
 		const hash = split[split.length - 1].split('.')[0];
 		return this.containers[name] === this.viewPath + view + '.html?hash=' + hash + '&version=' + getVersion();
 	},
@@ -127,7 +127,7 @@ export var template = {
 		return this.containers[name] === 'empty' || !this.containers[name];
 	},
 	getPath: (view) => {
-        const split = $('#context').attr('src').split('-');
+        const split = ($('#context').attr('src') || '').split('-');
         const hash = split[split.length - 1].split('.')[0];
         return this.template.viewPath + view + '.html?hash=' + hash + '&version=' + getVersion();
 	},
