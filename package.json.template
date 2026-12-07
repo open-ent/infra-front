@@ -7,8 +7,8 @@
     "node": ">=26"
   },
   "scripts": {
-    "dev:watch": "NODE_OPTIONS=--openssl-legacy-provider npx gulp watch --springboard=../${SPRINGBOARD} 2>/dev/null",
-    "release:build": "NODE_OPTIONS=--openssl-legacy-provider node node_modules/gulp/bin/gulp.js build ${EXTRAS}",
+    "dev:watch": "NODE_OPTIONS=--openssl-legacy-provider npx gulp watch --springboard=../${SPRINGBOARD:-recette} 2>/dev/null",
+    "release:build": "NODE_OPTIONS=--openssl-legacy-provider node node_modules/gulp/bin/gulp.js build ${EXTRAS:-}",
     "test": "karma start",
     "test:compatibility": "karma start karma-compatibility.conf.js",
     "test:end-to-end": "npx wdio"
