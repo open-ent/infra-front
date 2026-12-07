@@ -2,9 +2,13 @@
   "name": "entcore",
   "version": "4.8.17-%branch%.%generateVersion%",
   "description": "",
+  "packageManager": "yarn@3.8.7",
+  "engines": {
+    "node": ">=26"
+  },
   "scripts": {
-    "dev:watch": "npx gulp watch --springboard=../${SPRINGBOARD} 2>/dev/null",
-    "release:build": "node_modules/gulp/bin/gulp.js build ${EXTRAS}",
+    "dev:watch": "NODE_OPTIONS=--openssl-legacy-provider npx gulp watch --springboard=../${SPRINGBOARD} 2>/dev/null",
+    "release:build": "NODE_OPTIONS=--openssl-legacy-provider node node_modules/gulp/bin/gulp.js build ${EXTRAS}",
     "test": "karma start",
     "test:compatibility": "karma start karma-compatibility.conf.js",
     "test:end-to-end": "npx wdio"

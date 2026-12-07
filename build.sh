@@ -29,7 +29,6 @@ clean () {
   rm -rf node_modules
   rm -rf bundle
   rm -rf dist
-  rm -f yarn.lock
 }
 
 init () {
@@ -46,23 +45,23 @@ init () {
   sed -i "s/%branch%/${BRANCH_NAME}/" package.json
 
   echo "[init] Install yarn dependencies..."
-  docker-compose run --rm -u "$USER_UID:$GROUP_GID" node sh -c "yarn install"
+  docker compose run --rm -u "$USER_UID:$GROUP_GID" node sh -c "yarn install"
 }
 
 build () {
   local extras=$1
-  docker-compose run --rm \
+  docker compose run --rm \
     -u "$USER_UID:$GROUP_GID" \
     -e EXTRAS=$extras \
-    node sh -c "pnpm run release:build"
+    node sh -c "yarn run release:build"
 }
 
 watch () {
-  docker-compose run --rm \
+  docker compose run --rm \
     -u "$USER_UID:$GROUP_GID" \
     -v $PWD/../$SPRINGBOARD:/home/node/$SPRINGBOARD \
     -e SPRINGBOARD=$SPRINGBOARD \
-    node sh -c "pnpm run dev:watch"
+    node sh -c "yarn run dev:watch"
 }
 
 publish () {
@@ -72,7 +71,7 @@ publish () {
   cp -R src/template/* cp -R dist/template/
   cp -R bundle/* cp -R dist/
   
-  docker-compose run --rm -u "$USER_UID:$GROUP_GID" node sh -c "pnpm publish --no-git-checks --tag $LOCAL_BRANCH"
+  docker compose run --rm -u "$USER_UID:$GROUP_GID" node sh -c "npm publish --tag $LOCAL_BRANCH"
 }
 
 for param in "$@"

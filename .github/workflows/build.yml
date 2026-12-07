@@ -1,0 +1,86 @@
+name: Build
+
+# Contrôle de build d'infra-front (paquet npm « entcore ») sous la Node LTS (26).
+# Même recette que `./build.sh init build` sans Docker : package.json généré depuis
+# package.json.template, `yarn install` (Yarn 3, yarn.lock et resolutions de sécurité),
+# puis `yarn run release:build`. Ne publie rien.
+#
+# Le build webpack d'infra-front avale ses erreurs (gulpfile : on('error') → 'end') :
+# sans le contrôle de bundle/ng-app.js en fin de job, un build cassé passerait au vert.
+
+on:
+  push:
+    branches: [develop, '*-patched-dev', '*-patched']
+  pull_request:
+    branches: [develop, '*-patched-dev', '*-patched']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # package.json est régénéré (version horodatée) : le lockfile change donc toujours
+  # d'une ligne, ce qu'un install immuable refuserait.
+  YARN_ENABLE_IMMUTABLE_INSTALLS: 'false'
+
+jobs:
+  build:
+    name: Build bundle (Node 26 / Yarn 3)
+    runs-on: ${{ vars.OEM_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Générer package.json
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          sed -e "s/%generateVersion%/$(date +%Y%m%d%H%M)/" \
+              -e "s|%branch%|${BRANCH//\//-}|" package.json.template > package.json
+          node -p "require('./package.json').version"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # Pas de corepack à partir de Node 25 : Yarn est installé dans la version
+      # indiquée par packageManager.
+      - name: Installer Yarn
+        run: |
+          set -euo pipefail
+          V=$(node -p "require('./package.json').packageManager.split('+')[0].split('@')[1]")
+          npm i -g "@yarnpkg/cli-dist@$V"
+          yarn --version
+
+      - uses: actions/cache@v6
+        with:
+          path: .yarn/cache
+          key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
+          restore-keys: ${{ runner.os }}-yarn-
+
+      - name: Installer les dépendances
+        run: yarn install
+
+      - name: Construire
+        run: yarn run release:build
+
+      - name: Vérifier le bundle
+        run: |
+          set -euo pipefail
+          test -s bundle/ng-app.js || { echo "::error::bundle/ng-app.js absent : build webpack en échec (erreur avalée par gulp)"; exit 1; }
+          SIZE=$(stat -c %s bundle/ng-app.js)
+          echo "bundle/ng-app.js : $SIZE octets"
+          [ "$SIZE" -gt 100000 ] || { echo "::error::bundle/ng-app.js anormalement petit ($SIZE octets)"; exit 1; }
+          grep -q 'window.infrafrontVersion=' bundle/ng-app.js || { echo "::error::en-tête de version absent du bundle"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: infra-front-bundle
+          path: |
+            bundle/
+            types/
+          retention-days: 7
